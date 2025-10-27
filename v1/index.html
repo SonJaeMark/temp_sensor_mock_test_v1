@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ESP32 WebSocket Temp Test</title>
+  <style>
+    /* -------------------- GLOBAL THEME -------------------- */
+    :root {
+      --bg: #0e141b;
+      --card: #1b2733;
+      --text: #e0e0e0;
+      --accent: #00c6ff;
+      --error: #ff5252;
+      --font: "Open Sans", sans-serif;
+    }
+
+    body {
+      font-family: var(--font);
+      background-color: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      margin: 0;
+    }
+
+    .card {
+      background: var(--card);
+      padding: 2rem 3rem;
+      border-radius: 1rem;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.3);
+      text-align: center;
+      max-width: 400px;
+      width: 100%;
+    }
+
+    h1 {
+      color: var(--accent);
+      font-size: 1.5rem;
+      margin-bottom: 1rem;
+    }
+
+    #temp {
+      font-size: 3rem;
+      font-weight: bold;
+      color: var(--accent);
+    }
+
+    #status {
+      margin-top: 1rem;
+      font-size: 0.9rem;
+    }
+
+    /* Connection state colors */
+    #status.connected {
+      color: #7fff7f;
+    }
+    #status.disconnected {
+      color: var(--error);
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>ESP32 Temperature Monitor</h1>
+    <div id="temp">-- °C</div>
+    <div id="status" class="disconnected">Connecting...</div>
+  </div>
+
+  <script>
+    // -------------------- ELEMENT REFERENCES --------------------
+    const tempDisplay = document.getElementById("temp");
+    const statusDisplay = document.getElementById("status");
+
+    // ESP32 static IP address — must match the one set in the ESP32 sketch
+    const ESP32_IP = "192.168.1.200";
+
+    let socket; // WebSocket connection instance
+
+    /**
+     * @brief Establishes a WebSocket connection to the ESP32.
+     *
+     * Connection Flow:
+     * 1. Browser attempts to connect to ws://192.168.1.200/ws
+     * 2. ESP32 AsyncWebServer accepts the handshake.
+     * 3. When connected, ESP32 sends JSON messages like: {"temperature": 27.52}
+     * 4. The browser receives and parses the data to update the display.
+     * 5. If the connection drops, it automatically retries after 2 seconds.
+     */
+    function connectWebSocket() {
+      // Create WebSocket connection using ESP32 IP and endpoint
+      socket = new WebSocket(`ws://${ESP32_IP}/ws`);
+
+      // When connection is established successfully
+      socket.onopen = () => {
+        console.log("✅ Connected to ESP32 WebSocket");
+        statusDisplay.textContent = "Connected";
+        statusDisplay.className = "connected";
+      };
+
+      // When data is received from ESP32
+      socket.onmessage = (event) => {
+        try {
+          const data = JSON.parse(event.data); // Parse JSON string
+          if (data.temperature !== undefined) {
+            tempDisplay.textContent = `${data.temperature.toFixed(2)} °C`;
+          }
+        } catch (err) {
+          console.error("Invalid message:", event.data);
+        }
+      };
+
+      // When connection closes (e.g., ESP32 reset, Wi-Fi loss)
+      socket.onclose = () => {
+        console.warn("❌ Disconnected from ESP32. Retrying...");
+        statusDisplay.textContent = "Disconnected - Retrying...";
+        statusDisplay.className = "disconnected";
+
+        // Retry after 2 seconds automatically
+        setTimeout(connectWebSocket, 2000);
+      };
+
+      // Handle WebSocket errors
+      socket.onerror = (err) => {
+        console.error("WebSocket error:", err);
+        socket.close();
+      };
+    }
+
+    // Start initial connection
+    connectWebSocket();
+  </script>
+</body>
+</html>

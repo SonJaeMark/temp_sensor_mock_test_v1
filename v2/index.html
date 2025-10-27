@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ESP32 WebSocket Temp Monitor</title>
+  <style>
+    body {
+      background-color: #0e141b;
+      color: #e0e0e0;
+      font-family: "Open Sans", sans-serif;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+    }
+    .card {
+      background: #1b2733;
+      padding: 2rem;
+      border-radius: 1rem;
+      box-shadow: 0 0 20px rgba(0,0,0,0.3);
+      text-align: center;
+      width: 400px;
+    }
+    button {
+      margin: 0.5rem;
+      padding: 0.6rem 1rem;
+      border: none;
+      border-radius: 0.5rem;
+      cursor: pointer;
+      background-color: #00c6ff;
+      color: white;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>ESP32 Temperature Monitor</h1>
+    <div id="temp">-- °C</div>
+    <div id="status">Connecting...</div>
+    <button onclick="sendCommand('test')">Test Connection</button>
+    <button onclick="sendCommand('start_record')">Start Recording</button>
+    <button onclick="sendCommand('end_record')">End Recording</button>
+    <button onclick="sendCommand('get_record')">Get Data</button>
+  </div>
+
+  <script>
+    const ESP32_IP = "192.168.1.200"; // Must match ESP32 static IP
+    let socket;
+
+    const tempDisplay = document.getElementById("temp");
+    const statusDisplay = document.getElementById("status");
+
+    /** 
+     * Establishes a WebSocket connection to the ESP32 server.
+     * - URL format: ws://<ESP32_IP>/ws
+     * - Automatically reconnects on disconnection.
+     */
+    function connectWebSocket() {
+      socket = new WebSocket(`ws://${ESP32_IP}/ws`);
+
+      socket.onopen = () => {
+        console.log("✅ Connected to ESP32 WebSocket");
+        statusDisplay.textContent = "Connected";
+      };
+
+      socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        // If temperature data received, update display
+        if (data.temperature !== undefined) {
+          tempDisplay.textContent = `${data.temperature.toFixed(2)} °C`;
+        } 
+        // Handle other responses
+        else {
+          console.log("📩 Server message:", data);
+          alert(JSON.stringify(data));
+        }
+      };
+
+      socket.onclose = () => {
+        console.warn("❌ Disconnected. Retrying...");
+        statusDisplay.textContent = "Disconnected... Reconnecting";
+        setTimeout(connectWebSocket, 2000);
+      };
+    }
+
+    /** 
+     * Sends a command string to ESP32 over WebSocket.
+     * Supported commands:
+     * - test
+     * - start_record
+     * - end_record
+     * - get_record
+     */
+    function sendCommand(cmd) {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        console.log(`➡️ Sending: ${cmd}`);
+        socket.send(cmd);
+      } else {
+        alert("WebSocket not connected yet!");
+      }
+    }
+
+    connectWebSocket();
+  </script>
+</body>
+</html>
